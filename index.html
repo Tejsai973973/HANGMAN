@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>World Hangman — Countries & Capitals</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root{
+    --bg:#0b0c10; --panel:#1f2833; --accent:#66fcf1; --btn:#45a29e; --win:#00ff88; --lose:#ff4c4c;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family: system-ui, Arial, sans-serif; background:var(--bg); color:#fff; text-align:center;
+  }
+  header{padding:18px 12px}
+  h1{margin:0; color:var(--accent); font-weight:800; letter-spacing:.5px}
+  .controls{
+    display:flex; flex-wrap:wrap; gap:10px; justify-content:center; align-items:center; padding:10px 12px 0;
+  }
+  .card{
+    max-width:960px; margin:12px auto; background:var(--panel); border-radius:12px; padding:16px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.25);
+  }
+  .mode{
+    display:flex; gap:14px; align-items:center; justify-content:center; flex-wrap:wrap;
+  }
+  .mode label{display:flex; gap:8px; align-items:center; background:#162029; padding:8px 12px; border-radius:10px}
+  button.primary{
+    background:var(--accent); color:#000; border:none; border-radius:10px; padding:10px 16px; font-weight:700; cursor:pointer;
+  }
+  button.primary:active{transform:translateY(1px)}
+  canvas{
+    margin:18px auto 8px; display:block; background:#18222c; border-radius:12px;
+    width:320px; height:280px; max-width:92vw; image-rendering: crisp-edges;
+  }
+  #word{
+    font-size: clamp(18px, 3.5vw, 28px);
+    letter-spacing: .35em; margin: 10px auto 6px; word-wrap:break-word; max-width: 940px;
+  }
+  #letters{display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:12px auto; max-width:960px}
+  #letters button{
+    background:var(--btn); color:#fff; border:none; border-radius:8px; padding:10px 12px; font-size:16px; cursor:pointer;
+    transition:.2s;
+  }
+  #letters button:hover{filter:brightness(1.1)}
+  #letters button:disabled{background:#333; cursor:not-allowed; opacity:.8}
+  .tag{opacity:.75; font-size:14px; margin:0}
+  #message{min-height:28px; font-size:20px; margin:8px 0 4px}
+  .win{color:var(--win); font-weight:800}
+  .lose{color:var(--lose); font-weight:800}
+  .toolbar{display:flex; gap:10px; justify-content:center; margin:10px 0 4px}
+  .ghost{opacity:.55}
+  footer{opacity:.6; font-size:12px; padding:6px 0 16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌍 World Hangman</h1>
+  <p class="tag">Guess letters to uncover the hidden <strong>Country</strong> or <strong>Capital</strong>. Rope appears first.</p>
+</header>
+
+<div class="card">
+  <div class="controls">
+    <div class="mode">
+      <label><input type="radio" name="mode" value="countries" checked /> Countries</label>
+      <label><input type="radio" name="mode" value="capitals" /> Capitals</label>
+    </div>
+    <button id="start" class="primary">▶ Start Game</button>
+    <button id="reset" class="primary" style="display:none">🔄 Play Again</button>
+  </div>
+
+  <canvas id="hangman" width="320" height="280" aria-label="Hangman canvas"></canvas>
+  <div id="word" aria-live="polite"></div>
+
+  <div id="letters" aria-label="Alphabet letters"></div>
+
+  <div id="message" role="status" aria-live="polite"></div>
+
+  <div class="toolbar">
+    <span class="ghost">Tip: You can also type letters on your keyboard.</span>
+  </div>
+</div>
+
+<footer>Dataset: UN-recognized countries & capitals • Accents/punctuation are not required to guess.</footer>
+
+<script>
+/* ===== Full World Dataset: Country -> Capital ===== */
+const worldData = {
+  "Afghanistan":"Kabul","Albania":"Tirana","Algeria":"Algiers","Andorra":"Andorra la Vella","Angola":"Luanda",
+  "Antigua and Barbuda":"Saint John's","Argentina":"Buenos Aires","Armenia":"Yerevan","Australia":"Canberra","Austria":"Vienna",
+  "Azerbaijan":"Baku","Bahamas":"Nassau","Bahrain":"Manama","Bangladesh":"Dhaka","Barbados":"Bridgetown",
+  "Belarus":"Minsk","Belgium":"Brussels","Belize":"Belmopan","Benin":"Porto-Novo","Bhutan":"Thimphu",
+  "Bolivia":"Sucre","Bosnia and Herzegovina":"Sarajevo","Botswana":"Gaborone","Brazil":"Brasília","Brunei":"Bandar Seri Begawan",
+  "Bulgaria":"Sofia","Burkina Faso":"Ouagadougou","Burundi":"Gitega","Cabo Verde":"Praia","Cambodia":"Phnom Penh",
+  "Cameroon":"Yaoundé","Canada":"Ottawa","Central African Republic":"Bangui","Chad":"N'Djamena","Chile":"Santiago",
+  "China":"Beijing","Colombia":"Bogotá","Comoros":"Moroni","Congo":"Brazzaville","Costa Rica":"San José",
+  "Croatia":"Zagreb","Cuba":"Havana","Cyprus":"Nicosia","Czechia":"Prague","Democratic Republic of the Congo":"Kinshasa",
+  "Denmark":"Copenhagen","Djibouti":"Djibouti","Dominica":"Roseau","Dominican Republic":"Santo Domingo","Ecuador":"Quito",
+  "Egypt":"Cairo","El Salvador":"San Salvador","Equatorial Guinea":"Malabo","Eritrea":"Asmara","Estonia":"Tallinn",
+  "Eswatini":"Mbabane","Ethiopia":"Addis Ababa","Fiji":"Suva","Finland":"Helsinki","France":"Paris",
+  "Gabon":"Libreville","Gambia":"Banjul","Georgia":"Tbilisi","Germany":"Berlin","Ghana":"Accra",
+  "Greece":"Athens","Grenada":"St. George's","Guatemala":"Guatemala City","Guinea":"Conakry","Guinea-Bissau":"Bissau",
+  "Guyana":"Georgetown","Haiti":"Port-au-Prince","Holy See":"Vatican City","Honduras":"Tegucigalpa","Hungary":"Budapest",
+  "Iceland":"Reykjavík","India":"New Delhi","Indonesia":"Jakarta","Iran":"Tehran","Iraq":"Baghdad",
+  "Ireland":"Dublin","Israel":"Jerusalem","Italy":"Rome","Jamaica":"Kingston","Japan":"Tokyo",
+  "Jordan":"Amman","Kazakhstan":"Astana","Kenya":"Nairobi","Kiribati":"Tarawa","Kuwait":"Kuwait City",
+  "Kyrgyzstan":"Bishkek","Laos":"Vientiane","Latvia":"Riga","Lebanon":"Beirut","Lesotho":"Maseru",
+  "Liberia":"Monrovia","Libya":"Tripoli","Liechtenstein":"Vaduz","Lithuania":"Vilnius","Luxembourg":"Luxembourg",
+  "Madagascar":"Antananarivo","Malawi":"Lilongwe","Malaysia":"Kuala Lumpur","Maldives":"Malé","Mali":"Bamako",
+  "Malta":"Valletta","Marshall Islands":"Majuro","Mauritania":"Nouakchott","Mauritius":"Port Louis","Mexico":"Mexico City",
+  "Micronesia":"Palikir","Moldova":"Chișinău","Monaco":"Monaco","Mongolia":"Ulaanbaatar","Montenegro":"Podgorica",
+  "Morocco":"Rabat","Mozambique":"Maputo","Myanmar":"Naypyidaw","Namibia":"Windhoek","Nauru":"Yaren",
+  "Nepal":"Kathmandu","Netherlands":"Amsterdam","New Zealand":"Wellington","Nicaragua":"Managua","Niger":"Niamey",
+  "Nigeria":"Abuja","North Korea":"Pyongyang","North Macedonia":"Skopje","Norway":"Oslo","Oman":"Muscat",
+  "Pakistan":"Islamabad","Palau":"Ngerulmud","Palestine":"Ramallah","Panama":"Panama City","Papua New Guinea":"Port Moresby",
+  "Paraguay":"Asunción","Peru":"Lima","Philippines":"Manila","Poland":"Warsaw","Portugal":"Lisbon",
+  "Qatar":"Doha","Romania":"Bucharest","Russia":"Moscow","Rwanda":"Kigali","Saint Kitts and Nevis":"Basseterre",
+  "Saint Lucia":"Castries","Saint Vincent and the Grenadines":"Kingstown","Samoa":"Apia","San Marino":"San Marino","Sao Tome and Principe":"São Tomé",
+  "Saudi Arabia":"Riyadh","Senegal":"Dakar","Serbia":"Belgrade","Seychelles":"Victoria","Sierra Leone":"Freetown",
+  "Singapore":"Singapore","Slovakia":"Bratislava","Slovenia":"Ljubljana","Solomon Islands":"Honiara","Somalia":"Mogadishu",
+  "South Africa":"Pretoria","South Korea":"Seoul","South Sudan":"Juba","Spain":"Madrid","Sri Lanka":"Sri Jayawardenepura Kotte",
+  "Sudan":"Khartoum","Suriname":"Paramaribo","Sweden":"Stockholm","Switzerland":"Bern","Syria":"Damascus",
+  "Tajikistan":"Dushanbe","Tanzania":"Dodoma","Thailand":"Bangkok","Timor-Leste":"Dili","Togo":"Lomé",
+  "Tonga":"Nukuʻalofa","Trinidad and Tobago":"Port of Spain","Tunisia":"Tunis","Turkey":"Ankara","Turkmenistan":"Ashgabat",
+  "Tuvalu":"Funafuti","Uganda":"Kampala","Ukraine":"Kyiv","United Arab Emirates":"Abu Dhabi","United Kingdom":"London",
+  "United States":"Washington, D.C.","Uruguay":"Montevideo","Uzbekistan":"Tashkent","Vanuatu":"Port Vila","Venezuela":"Caracas",
+  "Vietnam":"Hanoi","Yemen":"Sana'a","Zambia":"Lusaka","Zimbabwe":"Harare"
+};
+
+
+/* ===== Utility: sanitize to letters-only (lowercase, remove accents) ===== */
+const stripToLetters = s =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g,"") // remove diacritics
+   .toLowerCase().replace(/[^a-z]/g,"");            // keep a–z only
+
+/* ===== Game State ===== */
+let mode = "countries"; // 'countries' | 'capitals'
+let wordOriginal = "";  // original with spaces/punctuation
+let wordKey = "";       // letters-only version used for logic
+let guessed = new Set();
+let wrong = 0;
+const maxWrong = 7; // rope + 6 body parts
+
+/* ===== DOM ===== */
+const canvas = document.getElementById("hangman");
+const ctx = canvas.getContext("2d");
+const wordEl = document.getElementById("word");
+const lettersEl = document.getElementById("letters");
+const msgEl = document.getElementById("message");
+const btnStart = document.getElementById("start");
+const btnReset = document.getElementById("reset");
+
+/* ===== Drawing ===== */
+function drawGallows(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#fff";
+  ctx.beginPath();
+  // base
+  ctx.moveTo(20,250); ctx.lineTo(200,250);
+  // pole and beam
+  ctx.moveTo(50,250); ctx.lineTo(50,20);
+  ctx.lineTo(160,20);
+  ctx.stroke();
+}
+
+function drawPart(part){
+  ctx.strokeStyle = "#ff4c4c";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  switch(part){
+    case 1: // rope
+      ctx.moveTo(160,20); ctx.lineTo(160,50);
+      break;
+    case 2: // head
+      ctx.arc(160,70,18,0,Math.PI*2);
+      break;
+    case 3: // body
+      ctx.moveTo(160,88); ctx.lineTo(160,140);
+      break;
+    case 4: // left arm
+      ctx.moveTo(160,105); ctx.lineTo(135,120);
+      break;
+    case 5: // right arm
+      ctx.moveTo(160,105); ctx.lineTo(185,120);
+      break;
+    case 6: // left leg
+      ctx.moveTo(160,140); ctx.lineTo(140,172);
+      break;
+    case 7: // right leg
+      ctx.moveTo(160,140); ctx.lineTo(180,172);
+      break;
+  }
+  ctx.stroke();
+}
+
+/* ===== Word display: reveal non-letters, underscore letters not yet guessed ===== */
+function renderWord(){
+  let out = "";
+  for(const ch of wordOriginal){
+    const isLetter = /[A-Za-z]/.test(ch.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+    if(!isLetter){
+      // show wide gap instead of just a space
+      out += "   ";  
+    }else{
+      const base = stripToLetters(ch);
+      out += (guessed.has(base)) ? ch + " " : "_ ";
+    }
+  }
+  wordEl.textContent = out.trim();
+}
+
+
+/* ===== Buttons A–Z ===== */
+function renderLetters(){
+  lettersEl.innerHTML = "";
+  for(let i=65;i<=90;i++){
+    const letter = String.fromCharCode(i).toLowerCase();
+    const btn = document.createElement("button");
+    btn.textContent = letter;
+    btn.disabled = false;
+    btn.onclick = () => handleGuess(letter, btn);
+    lettersEl.appendChild(btn);
+  }
+}
+
+/* ===== Pick a random target based on mode ===== */
+function pickWord(){
+  const countries = Object.keys(worldData);
+  const capitals  = Object.values(worldData);
+  if(mode === "countries"){
+    wordOriginal = countries[Math.floor(Math.random()*countries.length)];
+  }else{
+    wordOriginal = capitals[Math.floor(Math.random()*capitals.length)];
+  }
+  wordKey = stripToLetters(wordOriginal);
+}
+
+/* ===== Start/Reset ===== */
+function startGame(){
+  // read mode
+  const sel = document.querySelector('input[name="mode"]:checked');
+  mode = sel ? sel.value : "countries";
+
+  guessed.clear();
+  wrong = 0;
+  msgEl.textContent = "";
+  msgEl.className = "";
+  btnReset.style.display = "none";
+
+  pickWord();
+  drawGallows();
+  renderWord();
+  renderLetters();
+
+  // focus for keyboard input
+  document.body.focus();
+}
+
+/* ===== End game ===== */
+function endGame(win){
+  // disable letter buttons
+  lettersEl.querySelectorAll("button").forEach(b => b.disabled = true);
+  btnReset.style.display = "inline-block";
+  if(win){
+    msgEl.textContent = "🎉 You Won!";
+    msgEl.className = "win";
+  }else{
+    msgEl.textContent = `💀 You Lose! Answer: ${wordOriginal}`;
+    msgEl.className = "lose";
+  }
+}
+
+/* ===== Guess handling ===== */
+function handleGuess(letter, btnEl=null){
+  if(guessed.has(letter) || msgEl.className){ return; }
+  guessed.add(letter);
+
+  // check membership by letters-only key
+  if(wordKey.includes(letter)){
+    // correct — update display
+    renderWord();
+    // check if all letters revealed
+    const allRevealed = [...wordKey].every(ch => guessed.has(ch));
+    if(allRevealed){ endGame(true); }
+    if(btnEl){ btnEl.style.filter = "brightness(1.2)"; }
+  }else{
+    // wrong — draw next part
+    wrong++;
+    drawPart(wrong);
+    if(wrong >= maxWrong){ endGame(false); }
+    if(btnEl){ btnEl.disabled = true; }
+  }
+}
+
+/* ===== Keyboard support (letters only) ===== */
+window.addEventListener("keydown", (e)=>{
+  if(e.key.length === 1 && /[a-zA-Z]/.test(e.key)){
+    handleGuess(e.key.toLowerCase());
+    // disable matching button if present
+    const btn = Array.from(lettersEl.querySelectorAll("button"))
+      .find(b => b.textContent === e.key.toLowerCase());
+    if(btn){ btn.disabled = true; }
+  }
+});
+
+/* ===== Wire up controls ===== */
+btnStart.addEventListener("click", startGame);
+btnReset.addEventListener("click", startGame);
+</script>
+</body>
+</html>
